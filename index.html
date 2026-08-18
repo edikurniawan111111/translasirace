@@ -1,0 +1,958 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Race Math V1.0 - Transformasi Fungsi: Translasi</title>
+  
+  <style>
+    :root {
+      --panel: rgba(13, 20, 42, 0.72);
+      --panel-strong: rgba(6, 10, 24, 0.9);
+      --cyan: #28f4ff;
+      --pink: #ff3df2;
+      --lime: #72ff8a;
+      --yellow: #ffe45c;
+      --red: #ff4d6d;
+      --text: #f6fbff;
+      --muted: #a7b8d8;
+      --line: rgba(40, 244, 255, 0.26);
+      --radius: 8px;
+      --neon: 0 0 6px rgba(40, 244, 255, 0.2), 0 0 12px rgba(255, 61, 242, 0.08);
+      --font-display: Orbitron, Impact, 'Arial Black', system-ui, sans-serif;
+      --font-body: Montserrat, 'Segoe UI', system-ui, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      overflow-y: auto; 
+      color: var(--text);
+      font-family: var(--font-body);
+      background:
+        radial-gradient(circle at 20% 15%, rgba(255, 61, 242, 0.12), transparent 28%),
+        radial-gradient(circle at 82% 20%, rgba(40, 244, 255, 0.1), transparent 30%),
+        linear-gradient(135deg, #050816, #101b3d 45%, #080a18);
+    }
+
+    button, input, select { font: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid var(--yellow); outline-offset: 3px; }
+
+    .game-container {
+      position: relative;
+      width: min(100%, 1180px);
+      height: calc(100vh - 28px);
+      max-height: 800px;
+      min-height: 600px;
+      overflow: hidden;
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      background: rgba(4, 8, 22, 0.82);
+      box-shadow: 0 28px 90px rgba(0, 0, 0, 0.62), var(--neon);
+      isolation: isolate;
+      transition: border-color 0.2s ease;
+    }
+
+    .fx-grid, .fx-scanline, .corner { pointer-events: none; position: absolute; inset: 0; }
+    .fx-grid {
+      z-index: -3; opacity: 0.25;
+      background-image: linear-gradient(rgba(40, 244, 255, 0.11) 1px, transparent 1px), linear-gradient(90deg, rgba(40, 244, 255, 0.11) 1px, transparent 1px);
+      background-size: 46px 46px;
+      transform: perspective(500px) rotateX(58deg) scale(1.5); transform-origin: bottom;
+      animation: gridMove 11s linear infinite;
+    }
+    
+    .fx-scanline { z-index: 50; background: repeating-linear-gradient(to bottom, rgba(255,255,255,.035) 0 1px, transparent 1px 5px); animation: scan 6s linear infinite; }
+
+    .corner::before, .corner::after { content: ''; position: absolute; width: 86px; height: 86px; border-color: var(--cyan); filter: drop-shadow(0 0 6px rgba(40,244,255,0.6)); }
+    .corner-top::before { top: 18px; left: 18px; border-top: 2px solid; border-left: 2px solid; }
+    .corner-top::after { top: 18px; right: 18px; border-top: 2px solid; border-right: 2px solid; }
+    .corner-bottom::before { bottom: 18px; left: 18px; border-bottom: 2px solid var(--pink); border-left: 2px solid var(--pink); filter: drop-shadow(0 0 6px rgba(255,61,242,0.6)); }
+    .corner-bottom::after { bottom: 18px; right: 18px; border-bottom: 2px solid; border-right: 2px solid; }
+
+    .top-bar-bg {
+      position: absolute; top: 0; left: 0; right: 0; height: 80px;
+      background: linear-gradient(to bottom, rgba(4,8,22,0.96) 35%, rgba(4,8,22,0));
+      z-index: 55; pointer-events: none;
+    }
+
+    .screen { position: absolute; inset: 0; display: none; flex-direction: column; align-items: center; justify-content: flex-start; gap: 18px; padding: 85px 24px 24px; overflow-y: auto; z-index: 10;}
+    .active-screen { display: flex; }
+    .cover-screen { justify-content: center; padding-top: 24px; } 
+
+    .hud, .audio-panel, .btn-home { position: absolute; z-index: 60; }
+    .hud-top-left { top: 16px; left: 68px; display: grid; gap: 2px; padding: 9px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); backdrop-filter: blur(14px); }
+    .hud-kicker { font-family: var(--font-display); font-size: 10px; color: var(--cyan); text-transform: uppercase; letter-spacing: 1px;}
+    
+    .audio-panel { top: 16px; right: 18px; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); backdrop-filter: blur(14px); }
+    .audio-panel label { color: var(--cyan); font-size: 11px; font-weight: 800; }
+    .audio-panel input { width: 70px; accent-color: var(--cyan); }
+    .btn-icon-panel { border: none; background: transparent; color: var(--cyan); font-size: 18px; cursor: pointer; display: grid; place-items: center; transition: transform 0.2s; }
+    .btn-icon-panel:hover { transform: scale(1.15); color: var(--yellow); }
+
+    .icon-btn { border: 1px solid var(--line); color: var(--text); background: var(--panel-strong); cursor: pointer; transition: transform .2s, border-color .2s, box-shadow .2s; }
+    .btn-home { top: 16px; left: 18px; width: 38px; height: 38px; border-radius: 50%; display: none; align-items: center; justify-content: center; z-index: 70; font-size: 18px;}
+    .icon-btn:hover { transform: translateY(-2px) scale(1.04); border-color: var(--pink); box-shadow: 0 0 12px rgba(255,61,242,.3); }
+
+    /* REVISI COVER SCREEN BG (Gelap Elegan & Gambar bg.png) */
+    .cover-screen { 
+        background: linear-gradient(180deg, rgba(5,8,22,0.4), rgba(5,8,22,0.9)), url('./assets/img/bg.png') center/cover;
+    }
+    .cover-title { text-align: center; text-shadow: 0 2px 10px rgba(0,0,0,0.9); } 
+    .cover-title span { font-family: var(--font-display); color: var(--yellow); font-weight: 900; text-transform: uppercase; letter-spacing: 4px; }
+    .cover-title h1 { font-family: var(--font-display); font-size: clamp(52px, 10vw, 112px); line-height: .95; margin: 10px 0; color: white; }
+    .cover-title p { font-size: clamp(16px, 2.4vw, 24px); color: var(--cyan); font-weight: 800; }
+
+    .menu-actions, .modal-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    .btn-game, .btn-mode, .btn-answer { min-height: 44px; border: 1px solid rgba(255,255,255,.14); border-radius: var(--radius); color: var(--text); background: linear-gradient(135deg, rgba(40,244,255,.15), rgba(75,141,255,.2)); box-shadow: inset 0 0 18px rgba(255,255,255,.04), 0 8px 0 rgba(0,0,0,.36); cursor: pointer; transition: transform .16s, box-shadow .16s, border-color .16s; }
+    .btn-game { padding: 12px 22px; font-weight: 900; text-transform: uppercase; letter-spacing: 1px;}
+    .btn-mode { padding: 12px 10px; font-weight: 900; }
+    .btn-game:hover, .btn-mode:hover, .btn-answer:hover:not(:disabled) { transform: translateY(-2px); border-color: var(--cyan); box-shadow: 0 0 18px rgba(40,244,255,.2), 0 8px 0 rgba(0,0,0,.36); }
+    .btn-game:active, .btn-mode:active, .btn-answer:active:not(:disabled) { transform: translateY(2px) scale(.99); box-shadow: 0 3px 0 rgba(0,0,0,.4); }
+    .btn-answer:disabled { opacity: 0.7; cursor: not-allowed; }
+    .btn-green { color: #06110c; background: linear-gradient(135deg, var(--lime), #1fd6a1); }
+    .btn-secondary { background: linear-gradient(135deg, rgba(255,255,255,.12), rgba(167,184,216,.22)); }
+    .btn-mode.active { color: #120615; background: linear-gradient(135deg, var(--yellow), var(--pink)); }
+
+    .screen-title { font-family: var(--font-display); font-size: clamp(26px, 4vw, 42px); text-shadow: 0 2px 4px rgba(0,0,0,0.8); color: var(--cyan);}
+    
+    .setup-grid { width: min(920px, 100%); display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .setup-card, .question-panel, .log-panel, .modal-box, .materi-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); backdrop-filter: blur(16px); box-shadow: inset 0 1px 0 rgba(255,255,255,.08); }
+    .setup-card { padding: 16px; display: grid; gap: 12px; }
+    .setup-card:nth-child(3), .setup-card:nth-child(4) { grid-column: span 1; }
+    .setup-card label { color: var(--cyan); font-weight: 900; }
+    .mode-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .player-inputs { display: grid; gap: 8px; }
+    .input-game { width: 100%; padding: 12px 14px; border: 1px solid rgba(255,255,255,.16); border-radius: var(--radius); color: var(--text); background: rgba(4,8,22,.76); outline: none; }
+    .input-game:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .game-screen { justify-content: flex-start; }
+    .game-hud { width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 16px; }
+    .game-hud > div:not(.timer-container) { padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); transition: 0.3s; }
+    .game-hud > div:last-child { text-align: right; }
+    .giliran-aktif { border-color: var(--yellow) !important; box-shadow: 0 0 12px rgba(255,228,92,0.25); }
+
+    .timer-container { position: relative; width: 84px; height: 84px; display: grid; place-items: center; }
+    .timer-svg { position: absolute; inset: 0; width: 84px; height: 84px; transform: rotate(-90deg); }
+    .timer-svg circle { fill: none; stroke-width: 6; }
+    .timer-svg .bg { stroke: rgba(255,255,255,.1); }
+    .timer-svg .progress { stroke: var(--cyan); stroke-linecap: round; filter: drop-shadow(0 0 6px var(--cyan)); transition: stroke-dashoffset 1s linear; }
+    .circle-timer { width: 62px; height: 62px; display: grid; place-items: center; border-radius: 50%; color: var(--yellow); background: rgba(4,8,22,.94); font-family: var(--font-display); font-size: 24px; font-weight: 900; }
+
+    .race-arena { position: relative; width: 100%; display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: var(--radius); background: linear-gradient(90deg, rgba(255,255,255,.06), transparent 14% 86%, rgba(255,255,255,.08)), rgba(2,6,16,.7); }
+    .jalur { position: relative; height: 54px; border-bottom: 1px dashed rgba(40,244,255,.3); background: linear-gradient(90deg, rgba(255,255,255,.03), transparent); display: flex; align-items: center;}
+    .jalur::before { content: attr(data-lane); position: absolute; left: 8px; top: 8px; font-family: var(--font-display); color: rgba(255,255,255,.3); font-size: 11px; }
+    
+    .mobil { position: absolute; left: 0; width: 60px; height: 30px; transition: left .52s cubic-bezier(.2,1,.3,1); z-index: 5; border-radius: 8px; box-shadow: inset 0 0 10px rgba(0,0,0,0.8); }
+    .mobil::after { content: ''; position: absolute; left: -28px; top: 7px; width: 36px; height: 16px; border-radius: 50%; background: linear-gradient(90deg, transparent, rgba(40,244,255,.5), rgba(255,228,92,.8)); filter: blur(5px); opacity: 0; }
+    .mobil.nitro::after { opacity: 1; animation: nitro .45s ease-out; }
+    .car-red { background-color: #ff4d6d; }
+    .car-blue { background-color: #28f4ff; }
+    .car-green { background-color: #72ff8a; }
+    .car-yellow { background-color: #ffe45c; }
+    
+    .nama-tag { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); color: white; font-size: 10px; font-weight: 900; text-shadow: 0 1px 5px black; white-space: nowrap; }
+    .garis-finish { position: absolute; right: 20px; top: 0; bottom: 0; width: 16px; background: repeating-conic-gradient(#fff 0 25%, #111827 0 50%) 0 / 12px 12px; box-shadow: 0 0 18px rgba(255,255,255,.45); }
+    
+    .question-panel { width: 100%; padding: 14px; display: grid; gap: 12px; }
+    .question-meta { display: flex; justify-content: space-between; color: var(--cyan); font-family: var(--font-display); font-size: 12px; }
+    .question-body { display: grid; grid-template-columns: 1fr; gap: 14px; align-items: center; }
+    #teks-soal { font-size: clamp(16px, 2.2vw, 22px); line-height: 1.4; font-weight: 600; }
+    
+    .answer-options { display: grid; grid-template-columns: 1fr; gap: 8px; max-height: 220px; overflow-y: auto; padding-right: 5px;}
+    .answer-options::-webkit-scrollbar { width: 6px; }
+    .answer-options::-webkit-scrollbar-thumb { background: var(--cyan); border-radius: 4px; }
+    
+    .btn-answer { width: 100%; padding: 10px 14px; text-align: left; line-height: 1.35; display: flex; gap: 10px; align-items: center;}
+    .btn-answer.correct { border-color: var(--lime) !important; background: rgba(114,255,138,.22) !important; color: white !important;}
+    .btn-answer.wrong { border-color: var(--red) !important; background: rgba(255,77,109,.18) !important; color: white !important;}
+
+    .log-panel { width: 100%; max-height: 92px; padding: 10px 12px; display: grid; grid-template-columns: 150px 1fr; gap: 10px; align-items: start; overflow: hidden; }
+    #game-log { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; font-size: 12px; color: var(--muted); max-height: 70px; }
+    #game-log span { padding: 4px 8px; border: 1px solid rgba(255,255,255,.1); border-radius: 4px; animation: slideIn 0.3s ease-out; }
+
+    .screen-head { width: min(1050px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .materi-grid { width: min(1050px, 100%); display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding-bottom: 20px;}
+    .materi-card { padding: 16px; display: grid; gap: 10px; align-content: start; }
+    
+    .materi-card h3 { color: var(--yellow); font-family: var(--font-display); font-size: 20px; text-shadow: none; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 8px;}
+    .materi-card p, .materi-card li { color: #d6e4ff; line-height: 1.55; font-size: 14px;}
+    .materi-card ul { padding-left: 18px; margin-top: -5px;}
+    .badge-konteks { display: inline-block; padding: 3px 6px; background: var(--pink); color: white; border-radius: 4px; font-size: 10px; font-weight: bold; margin-bottom: 4px;}
+
+    .modal-overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; padding: 24px; background: rgba(2,5,16,.76); backdrop-filter: blur(14px); z-index: 180; }
+    .modal-overlay.show { display: flex; }
+    .modal-box { width: min(640px, 100%); max-height: 88vh; overflow: auto; padding: 24px; text-align: center; animation: modalIn .22s ease-out; }
+    .modal-box h2 { margin-bottom: 12px; color: var(--cyan); font-family: var(--font-display); }
+    .modal-box p { color: #d6e4ff; line-height: 1.7; text-align: left; }
+    
+    .profil-img { width: 120px; height: 120px; border-radius: 50%; border: 3px solid var(--cyan); margin: 0 auto 15px; display: block; object-fit: cover; box-shadow: 0 0 15px rgba(40,244,255,0.4); background: #000; }
+    .dev-info p { text-align: center !important; margin-bottom: 5px; }
+
+    .podium-list { display: grid; gap: 9px; margin: 16px 0; }
+    .podium-row { display: grid; grid-template-columns: 40px 1fr auto; align-items: center; gap: 10px; padding: 12px; border-radius: var(--radius); border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.06); text-align: left;}
+    .podium-row.champion { color: #09120d; background: linear-gradient(135deg, var(--yellow), var(--lime)); box-shadow: 0 0 16px rgba(255,228,92,.2); font-weight: 900;}
+    
+    .review-list { display: flex; flex-direction: column; gap: 12px; width: min(1050px, 100%); }
+    .review-item { padding: 16px; border: 1px solid rgba(255,77,109,.3); border-radius: var(--radius); background: rgba(255,77,109,.05); text-align: left; }
+    
+    .shake-animation { animation: guncangLayar .26s linear; }
+    
+    .math-formula { 
+      font-family: 'Courier New', Courier, monospace; 
+      color: var(--yellow); 
+      background: rgba(0,0,0,0.4); 
+      padding: 2px 6px; 
+      border-radius: 4px;
+      display: inline-block;
+      vertical-align: baseline;
+      font-weight: bold;
+    }
+
+    @keyframes gridMove { to { background-position: 0 46px; } }
+    @keyframes scan { to { transform: translateY(16px); } }
+    @keyframes guncangLayar { 0%,100% { transform: translate(0); } 20% { transform: translate(-5px,2px); } 40% { transform: translate(4px,-2px); } 60% { transform: translate(-3px,-3px); } 80% { transform: translate(3px,3px); } }
+    @keyframes nitro { from { transform: scaleX(.2); opacity: 1; } to { transform: scaleX(1.4); opacity: 0; } }
+    @keyframes modalIn { from { transform: translateY(14px) scale(.98); opacity: 0; } to { transform: translateY(0) scale(1); opacity: 1; } }
+    @keyframes slideIn { from { transform: translateX(-10px); opacity: 0;} to {transform: translateX(0); opacity: 1;} }
+
+    @media (max-width: 900px) {
+      body { padding: 0; }
+      .game-container { width: 100%; height: 100vh; min-height: 0; border-radius: 0; }
+      .screen { padding: 85px 14px 18px; }
+      .setup-grid, .materi-grid, .question-body { grid-template-columns: 1fr; }
+      .setup-card:nth-child(3), .setup-card:nth-child(4) { grid-column: span 1; }
+      .mode-grid { grid-template-columns: repeat(2, 1fr); }
+      .game-screen { gap: 10px; }
+      .game-hud { grid-template-columns: 1fr auto; }
+      .game-hud > div:last-child { display: none; }
+      .jalur { height: 48px; }
+      .log-panel { grid-template-columns: 1fr; max-height: 84px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game-container" id="main-game-viewport">
+    <div class="fx-grid" aria-hidden="true"></div>
+    <div class="fx-scanline" aria-hidden="true"></div>
+    <div class="corner corner-top" aria-hidden="true"></div>
+    <div class="corner corner-bottom" aria-hidden="true"></div>
+
+    <div class="top-bar-bg" aria-hidden="true"></div>
+
+    <button id="global-home-btn" class="icon-btn btn-home" type="button" title="Menu utama" onclick="resetKeLayarUtama()">⌂</button>
+
+    <section class="hud hud-top-left" id="signature-hud" aria-label="Identitas game">
+      <span class="hud-kicker">Race Math V1.0</span>
+      <strong>Gim Edukasi</strong>
+    </section>
+
+    <section class="audio-panel" aria-label="Pengaturan Top">
+      <button id="btn-bgm" class="btn-icon-panel" onclick="toggleBgm()" title="Backsound On/Off">🔊</button>
+      <label for="vol-control" style="margin-left: 2px;">VOL</label>
+      <input type="range" id="vol-control" min="0" max="1" step="0.1" value="0.45" onchange="setVolume(this.value)">
+      <button class="btn-icon-panel" onclick="bukaModal('modal-dev')" title="Profil Pengembang" style="margin-left: 6px;">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="11"></circle>
+          <path d="M12 2l2.4 7.4h7.6l-6 4.6 2.3 7.4-6.3-4.8-6.3 4.8 2.3-7.4-6-4.6h7.6z" fill="currentColor"></path>
+        </svg>
+      </button>
+    </section>
+
+    <section id="cover-screen" class="screen active-screen cover-screen">
+      <div class="cover-title">
+        <span>Gim Matematika</span>
+        <h1>Race Math</h1>
+        <p>Transformasi Fungsi: Translasi</p>
+      </div>
+      <div class="menu-actions">
+        <button class="btn-game btn-secondary" type="button" onclick="bukaModal('modal-petunjuk')">Petunjuk</button>
+        <button class="btn-game btn-secondary" type="button" onclick="gantiScreen('belajar-screen')">Belajar</button>
+        <button class="btn-game btn-green" type="button" onclick="gantiScreen('setup-screen')">Mulai Bermain</button>
+      </div>
+    </section>
+
+    <section id="setup-screen" class="screen">
+      <div class="screen-head">
+         <h2 class="screen-title">Setup Balapan</h2>
+      </div>
+      <div class="setup-grid">
+        <div class="setup-card">
+          <label>Mode Bermain</label>
+          <div class="mode-grid" id="mode-grid">
+            <button class="btn-mode active" type="button" onclick="setMode(1, this)">1 Pemain<br><small>Latihan</small></button>
+            <button class="btn-mode" type="button" onclick="setMode(2, this)">2 Pemain</button>
+            <button class="btn-mode" type="button" onclick="setMode(3, this)">3 Pemain</button>
+            <button class="btn-mode" type="button" onclick="setMode(4, this)">4 Pemain</button>
+          </div>
+        </div>
+        <div class="setup-card">
+          <label>Nama Pemain</label>
+          <div id="player-inputs" class="player-inputs">
+             <input type="text" class="input-game nama-pemain" value="Pemain 1" placeholder="Nama Pemain 1">
+          </div>
+        </div>
+        <div class="setup-card">
+          <label for="level-diff-select">Level Tantangan</label>
+          <select id="level-diff-select" class="input-game" onchange="cekKunciMateri()">
+            <option value="Pemula">Pemula (Butuh 5 Benar)</option>
+            <option value="Mahir">Mahir (Butuh 7 Benar)</option>
+            <option value="Pro">Pro (Butuh 10 Benar)</option>
+            <option value="Jagoan">Jagoan (Butuh 12 Benar - Campuran)</option>
+          </select>
+        </div>
+        <div class="setup-card">
+          <label for="level-select">Materi Soal</label>
+          <select id="level-select" class="input-game">
+            <option value="Linear">Fungsi Linear</option>
+            <option value="Kuadrat">Fungsi Kuadrat</option>
+            <option value="Eksponen">Fungsi Eksponen</option>
+            <option value="Campur">Campuran Semua Materi</option>
+          </select>
+        </div>
+      </div>
+      <button class="btn-game btn-green" type="button" onclick="mulaiGame()">Start Race</button>
+    </section>
+
+    <section id="game-screen" class="screen game-screen">
+      <header class="game-hud">
+        <div id="giliran-box" class="giliran-aktif">
+            <span class="hud-kicker">Giliran</span>
+            <strong id="current-player-label">Pemain 1</strong>
+            <small id="rebutan-badge" style="display:none; color:var(--pink); font-size:10px; font-weight:bold; margin-left:8px;">[BONUS REBUTAN]</small>
+        </div>
+        <div class="timer-container">
+          <svg class="timer-svg" viewBox="0 0 80 80">
+            <circle class="bg" cx="40" cy="40" r="34"></circle>
+            <circle class="progress" id="timer-progress" cx="40" cy="40" r="34" stroke-dasharray="213" stroke-dashoffset="0"></circle>
+          </svg>
+          <div class="circle-timer" id="timer-display">20</div>
+        </div>
+        <div><span class="hud-kicker">Mode</span><strong id="mode-label">Latihan</strong></div>
+      </header>
+
+      <section id="arena-balap" class="race-arena"></section>
+
+      <section class="question-panel">
+        <div class="question-meta">
+          <span id="question-level">Level</span>
+          <span id="question-number">Soal 1</span>
+        </div>
+        <div class="question-body">
+          <h2 id="teks-soal">Memuat soal...</h2>
+        </div>
+        <div id="answer-options" class="answer-options"></div>
+      </section>
+
+      <aside class="log-panel">
+        <strong>Log Permainan</strong>
+        <div id="game-log"></div>
+      </aside>
+    </section>
+
+    <section id="belajar-screen" class="screen belajar-screen">
+      <div class="screen-head">
+        <h2 class="screen-title">Menu Belajar</h2>
+        <button class="btn-game btn-secondary" type="button" onclick="gantiScreen('cover-screen')">Kembali</button>
+      </div>
+      <div id="materi-container" class="materi-grid"></div>
+    </section>
+
+    <section id="review-screen" class="screen">
+      <div class="screen-head">
+        <h2 class="screen-title">Evaluasi Permainan</h2>
+        <button class="btn-game btn-secondary" type="button" onclick="resetKeLayarUtama()">Menu Utama</button>
+      </div>
+      <p style="text-align: left; width: min(1050px, 100%); margin-bottom: -5px;">Berikut adalah daftar soal yang dijawab salah sebagai bahan evaluasi:</p>
+      <div id="review-list" class="review-list" style="padding-bottom: 20px;"></div>
+    </section>
+
+    <div id="modal-dev" class="modal-overlay">
+      <div class="modal-box">
+        <h2>Profil Pengembang</h2>
+        <img src="./assets/img/profil.png" alt="Foto Profil" class="profil-img" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxMDAgMTAwIj48Y2lyY2xlIGN4PSI1MCIgY3k9IjQ1IiByPSIyNSIgZmlsbD0iIzU1NSIvPjxwb2x5Z29uIHBvaW50cz0iMjAsMTAwIDgwLDEwMCA1MCw3MCIgZmlsbD0iIzU1NSIvPjwvc3ZnPg=='">
+        <div class="dev-info">
+            <p style="color: var(--yellow); font-size: 20px; font-weight: 900;">Pengembang Aplikasi</p>
+            <p style="color: var(--cyan); margin-top: 10px;">Edi Kurniawan, S.Pd.</p>
+            <p style="color: var(--cyan); margin-top: 10px;">SMA Negeri 5 Berau</p>
+        </div>
+        <button class="btn-game btn-green" style="margin-top: 20px;" type="button" onclick="tutupModal('modal-dev')">Tutup</button>
+      </div>
+    </div>
+
+    <div id="modal-petunjuk" class="modal-overlay">
+      <div class="modal-box">
+        <h2>Petunjuk Bermain</h2>
+        <p>1. Pilih level tantangan (Pemula, Mahir, Pro, Jagoan) yang memengaruhi batas soal untuk menang.</p>
+        <p>2. Pada mode <b>Multipemain (2-4 Pemain)</b>, apabila pemain menjawab salah, soal akan <b>dilempar (Rebutan)</b> ke pemain berikutnya. Pemain yang berhasil merebut akan mendapat <b>bonus 1 giliran ekstra</b>.</p>
+        <p>3. Permainan terus berjalan mengeliminasi juara 1, 2, dst, hingga hanya menyisakan 1 orang pemain terakhir di lintasan.</p>
+        <button class="btn-game btn-green" style="margin-top: 15px;" type="button" onclick="tutupModal('modal-petunjuk')">Tutup</button>
+      </div>
+    </div>
+
+    <div id="modal-feedback" class="modal-overlay">
+      <div class="modal-box">
+        <h2>Kunci Jawaban</h2>
+        <div id="feedback-content" style="margin-bottom: 20px;"></div>
+        <button class="btn-game btn-green" type="button" onclick="tutupModalFeedback()">Lanjut Soal Berikutnya</button>
+      </div>
+    </div>
+
+    <div id="modal-podium" class="modal-overlay">
+      <div class="modal-box">
+        <h2>Balapan Selesai!</h2>
+        <div id="podium-content" class="podium-list"></div>
+        <div class="modal-actions" style="margin-top: 20px;">
+          <button class="btn-game btn-green" type="button" onclick="tampilEvaluasi()">Evaluasi Permainan</button>
+          <button class="btn-game btn-secondary" type="button" onclick="resetKeLayarUtama()">Menu Utama</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <audio id="sound-bgm" src="./assets/sounds/bgm.mp3" loop preload="auto"></audio>
+  <audio id="sound-click" src="./assets/sounds/click.mp3" preload="auto"></audio>
+  <audio id="sound-correct" src="./assets/sounds/correct.mp3" preload="auto"></audio>
+  <audio id="sound-wrong" src="./assets/sounds/wrong.mp3" preload="auto"></audio>
+  <audio id="sound-tick" src="./assets/sounds/tick.mp3" preload="auto"></audio>
+  <audio id="sound-finish" src="./assets/sounds/finish.wav" preload="auto"></audio>
+  <audio id="sound-cheer" src="./assets/sounds/cheer.mp3" preload="auto"></audio>
+
+  <script>
+    const $ = (query, root = document) => root.querySelector(query);
+    const $$ = (query, root = document) => [...root.querySelectorAll(query)];
+    const acakArray = (items) => [...items].sort(() => Math.random() - 0.5);
+    const pendingTimeouts = new Set();
+    const escapeHTML = (value) => String(value).replace(/[&<>'"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }[char]));
+
+    function schedule(callback, delay) {
+      const id = setTimeout(() => { pendingTimeouts.delete(id); callback(); }, delay);
+      pendingTimeouts.add(id); return id;
+    }
+    function clearScheduledActions() {
+      pendingTimeouts.forEach(id => clearTimeout(id));
+      pendingTimeouts.clear();
+    }
+
+    let volumeGame = 0.45;
+    let isBgmOn = true;
+    const sounds = {};
+    const audioIds = ['click', 'correct', 'wrong', 'tick', 'finish', 'cheer'];
+    const bgmAudio = $('#sound-bgm');
+    
+    audioIds.forEach(id => { sounds[id] = $('#sound-' + id); });
+    
+    function setVolume(value) {
+      volumeGame = Number(value);
+      Object.values(sounds).forEach(audio => { if (audio) audio.volume = volumeGame; });
+      if (bgmAudio) bgmAudio.volume = volumeGame * 0.4;
+    }
+    
+    document.body.addEventListener('click', () => {
+      if (isBgmOn && bgmAudio && bgmAudio.paused) {
+        bgmAudio.volume = volumeGame * 0.4;
+        bgmAudio.play().catch(() => {});
+      }
+    }, { once: true });
+
+    function toggleBgm() {
+      isBgmOn = !isBgmOn;
+      const btn = $('#btn-bgm');
+      if (isBgmOn) {
+        if (bgmAudio) { bgmAudio.volume = volumeGame * 0.4; bgmAudio.play().catch(()=>{}); }
+        btn.innerText = '🔊';
+      } else {
+        if (bgmAudio) bgmAudio.pause();
+        btn.innerText = '🔇';
+      }
+    }
+
+    function playSound(id) {
+      const audio = sounds[id];
+      if (!audio) return;
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+    }
+    function playClick() { playSound('click'); }
+
+    function gantiScreen(id) {
+      $$('.screen').forEach(screen => screen.classList.remove('active-screen'));
+      $('#' + id).classList.add('active-screen');
+      
+      const hud = $('#signature-hud');
+      const homeBtn = $('#global-home-btn');
+      if (id === 'cover-screen') {
+        hud.style.display = 'grid'; homeBtn.style.display = 'none';
+      } else {
+        hud.style.display = 'none'; homeBtn.style.display = 'flex';
+      }
+      
+      $('#' + id).scrollTop = 0;
+    }
+
+    function bukaModal(id) { playClick(); $('#' + id).classList.add('show'); }
+    function tutupModal(id) { playClick(); $('#' + id).classList.remove('show'); }
+
+    function resetKeLayarUtama() {
+      playClick();
+      clearScheduledActions();
+      hentikanTimer();
+      $$('.modal-overlay').forEach(m => m.classList.remove('show'));
+      gantiScreen('cover-screen');
+    }
+
+    function screenShake(isWrong) {
+      const viewport = $('#main-game-viewport');
+      viewport.classList.remove('shake-animation');
+      void viewport.offsetWidth;
+      viewport.classList.add('shake-animation');
+      if (isWrong) viewport.style.borderColor = 'var(--red)';
+      schedule(() => {
+        viewport.classList.remove('shake-animation');
+        viewport.style.borderColor = 'var(--line)';
+      }, 260);
+    }
+
+    function catatLog(text) {
+      const log = $('#game-log');
+      log.insertAdjacentHTML('afterbegin', `<span>${text}</span>`);
+      while (log.children.length > 8) log.lastChild.remove();
+    }
+
+    function cekKunciMateri() {
+      const diff = $('#level-diff-select').value;
+      const mat = $('#level-select');
+      if (diff === 'Jagoan') {
+        mat.value = 'Campur';
+        mat.disabled = true;
+      } else {
+        mat.disabled = false;
+      }
+    }
+
+    const MATERI_BELAJAR = [
+      {
+        judul: 'Konsep Dasar Translasi',
+        isi: '<span class="badge-konteks">Prinsip Utama</span><br>Translasi adalah pergeseran grafik suatu fungsi tanpa mengubah bentuk maupun ukuran aslinya. Jika suatu fungsi <span class="math-formula">y = f(x)</span> digeser pada bidang koordinat, maka aturannya adalah:<br><br>• <b>Geser ke Atas</b> sejauh a (0, a) ➔ <span class="math-formula">y = f(x) + a</span><br>• <b>Geser ke Bawah</b> sejauh a (0, -a) ➔ <span class="math-formula">y = f(x) - a</span><br>• <b>Geser ke Kanan</b> sejauh a (a, 0) ➔ <span class="math-formula">y = f(x - a)</span><br>• <b>Geser ke Kiri</b> sejauh a (-a, 0) ➔ <span class="math-formula">y = f(x + a)</span>',
+        poin: []
+      },
+      { 
+        judul: 'Translasi Fungsi Linear', 
+        isi: '<span class="badge-konteks">Konsep Matematika</span><br>Bentuk asal <span class="math-formula">y = mx + c</span>. Translasi T(a, b) mengubah x menjadi <span class="math-formula">(x - a)</span> dan menambah fungsi dengan b. Sehingga rumusnya menjadi <span class="math-formula">y = m(x - a) + c + b</span>.<br><br><span class="badge-konteks">Konteks Dunia Nyata</span><br>Misal tarif taksi dirumuskan <span class="math-formula">T(x) = 10.000 + 5.000x</span> (x adalah jarak km). Jika tarif awal (buka pintu) dinaikkan Rp 3.000, ini adalah Translasi ke atas (sumbu Y) sebesar 3.000, menjadi <span class="math-formula">T(x) = 13.000 + 5.000x</span>.', 
+        poin: [] 
+      },
+      { 
+        judul: 'Translasi Fungsi Kuadrat', 
+        isi: '<span class="badge-konteks">Konsep Matematika</span><br>Bentuk parabola <span class="math-formula">y = ax² + bx + c</span>. Jika digeser oleh T(h, k), maka setiap x diganti <span class="math-formula">(x - h)</span> dan ditambah k pada hasil akhir.<br><br><span class="badge-konteks">Konteks Dunia Nyata</span><br>Sebuah lintasan peluru dirumuskan <span class="math-formula">h(t) = -5t² + 20t</span>. Jika peluncuran sengaja ditunda selama 2 detik (bergeser di sumbu X ke kanan), maka rumusnya menjadi <span class="math-formula">h(t-2) = -5(t-2)² + 20(t-2)</span>.', 
+        poin: [] 
+      },
+      { 
+        judul: 'Translasi Fungsi Eksponen', 
+        isi: '<span class="badge-konteks">Konsep Matematika</span><br>Bentuk <span class="math-formula">y = k · aˣ</span>. Jika ditranslasi T(p, q), bentuk barunya adalah <span class="math-formula">y = k · a⁽ˣ ⁻ ᵖ⁾ + q</span>. Sangat berguna dalam masalah pertumbuhan populasi.<br><br><span class="badge-konteks">Konteks Dunia Nyata</span><br>Koloni bakteri tumbuh dengan rumus <span class="math-formula">P(t) = 100 · 2ᵗ</span> (t dalam jam). Jika pengamat baru mulai mencatat pada jam ke-3 (waktu tergeser mundur/kiri), rumusnya menjadi <span class="math-formula">P(t) = 100 · 2⁽ᵗ ⁺ ³⁾</span>.', 
+        poin: [] 
+      }
+    ];
+
+    function renderMateri() {
+      const container = $('#materi-container');
+      container.innerHTML = '';
+      MATERI_BELAJAR.forEach(m => {
+        container.innerHTML += `<div class="materi-card"><h3>${m.judul}</h3><p>${m.isi}</p></div>`;
+      });
+    }
+    renderMateri();
+
+    const BankSoal = {
+      Linear: [
+        (n) => ({q: `Fungsi linear f(x) = ${n}x + 3 ditranslasi ke atas sejauh 4 satuan. Hasilnya adalah...`, a:`y = ${n}x + 7`, w:[`y = ${n}x - 1`,`y = ${n}x + 12`,`y = ${n}x - 7`,`y = ${n}x + 4`], p: `Translasi ke atas 4 satuan berarti menambah f(x) dengan 4. Maka ${n}x + 3 + 4.`}),
+        (n) => ({q: `Garis y = 2x - ${n} ditranslasikan oleh T(3, 0). Persamaan barunya adalah...`, a:`y = 2x - ${n + 6}`, w:[`y = 2x - ${n + 3}`,`y = 2x - ${n - 6}`,`y = 2x + ${n + 6}`,`y = 2x + ${n}`], p: `Translasi T(3,0) artinya x diganti (x-3). y = 2(x-3) - ${n} = 2x - 6 - ${n}.`}),
+        (n) => ({q: `Sebuah pabrik memproduksi barang dengan biaya B(x) = 5x + ${n*10}. Jika biaya bahan baku tetap naik ${n*2}, maka fungsi biayanya menjadi...`, a:`B(x) = 5x + ${n*12}`, w:[`B(x) = 5x + ${n*10 + 2}`,`B(x) = 5x + ${n*8}`,`B(x) = 7x + ${n*10}`,`B(x) = 5x + ${n*2}`], p: `Ini adalah translasi sumbu Y sebesar +${n*2}. Jadi tambahkan langsung ke konstanta biaya tetap.`}),
+        (n) => ({q: `Fungsi f(x) = -x + ${n} ditranslasi oleh T(-2, 1). Hasilnya...`, a:`y = -x + ${n - 1}`, w:[`y = -x + ${n + 3}`,`y = x + ${n - 1}`,`y = -x - ${n}`,`y = -x + ${n + 1}`], p: `x diganti (x+2) dan fungsi ditambah 1. y = -(x+2) + ${n} + 1 = -x - 2 + ${n} + 1.`}),
+        (n) => ({q: `Garis 3x + y = ${n} ditranslasikan (1, -1). Persamaan bayangannya...`, a:`3x + y = ${n + 2}`, w:[`3x + y = ${n - 2}`,`3x + y = ${n}`,`3x - y = ${n + 2}`,`x + 3y = ${n + 2}`], p: `y = -3x + ${n}. Geser x->(x-1) dan y->(y+1). (y+1) = -3(x-1) + ${n} => y = -3x + 3 + ${n} - 1. 3x + y = ${n+2}.`}),
+        (n) => ({q: `Biaya taksi awal Rp ${n*1000} dan argo Rp 4000/km. Jika argo awal dinaikkan Rp 2000, fungsi biayanya C(x) menjadi...`, a:`C(x) = 4000x + ${n*1000 + 2000}`, w:[`C(x) = 6000x + ${n*1000}`,`C(x) = 4000x + ${n*1000 - 2000}`,`C(x) = 2000x + ${n*1000}`,`C(x) = 4000x + ${n*1000 + 4000}`], p: `Kenaikan tarif awal = translasi vertikal +2000.`}),
+        (n) => ({q: `Tinggi bibit tanaman f(t) = 2t + ${n}. Jika pengukuran dimulai 3 hari lebih cepat, fungsinya menjadi...`, a:`f(t) = 2t + ${n + 6}`, w:[`f(t) = 2t + ${n - 6}`,`f(t) = 2t + ${n + 3}`,`f(t) = 2t + ${n}`,`f(t) = -2t + ${n + 6}`], p: `Mulai 3 hari lebih cepat artinya translasi kiri sejauh 3. t diganti (t+3). f(t+3) = 2(t+3) + ${n}.`}),
+        (n) => ({q: `f(x) = ${n}x ditranslasi sejauh (0, -${n}). Hasilnya adalah...`, a:`y = ${n}x - ${n}`, w:[`y = ${n}x + ${n}`,`y = ${n}x`,`y = -${n}x - ${n}`,`y = x - ${n}`], p: `Translasi bawah sejauh -${n} langsung mengurangi f(x).`}),
+        (n) => ({q: `Sebuah pelari memiliki jarak tempuh S(t) = ${n}t (dalam meter). Jika ia start 5 meter lebih depan, persamaannya...`, a:`S(t) = ${n}t + 5`, w:[`S(t) = ${n}t - 5`,`S(t) = ${n+5}t`,`S(t) = ${n}t + 10`,`S(t) = ${n}t + ${n*5}`], p: `Start lebih depan = translasi vertikal +5.`}),
+        (n) => ({q: `Garis g: y = x + ${n} digeser oleh T(2, 2). Persamaan g' adalah...`, a:`y = x + ${n}`, w:[`y = x + ${n + 4}`,`y = x + ${n - 4}`,`y = x - ${n}`,`y = -x + ${n}`], p: `x->(x-2), lalu fungsi ditambah 2. y = (x-2) + ${n} + 2 = x + ${n}. (Garis sejajar translasinya)`}),
+        (n) => ({q: `Suhu oven T(m) = 5m + ${n+20}. Jika mesin dihidupkan 4 menit lebih lambat, fungsi suhu menjadi...`, a:`T(m) = 5m + ${n}`, w:[`T(m) = 5m + ${n+40}`,`T(m) = 5m + ${n-20}`,`T(m) = 5m + ${n+24}`,`T(m) = -5m + ${n}`], p: `Lebih lambat = geser kanan (m-4). T(m-4) = 5(m-4) + ${n+20} = 5m - 20 + ${n+20}.`}),
+        (n) => ({q: `Translasi T(a,b) memetakan y = 2x + ${n} menjadi y = 2x + ${n+4}. Vektor T yang mungkin adalah...`, a:`(0, 4) atau (-2, 0)`, w:[`(4, 0) atau (0, -2)`,`(2, 2) atau (1, 1)`,`(0, -4) atau (2, 0)`,`(1, 3) atau (-1, 5)`], p: `Naik 4 artinya b=4 jika a=0. Jika y digeser ke kiri, 2(x+2) = 2x+4, maka a=-2.`}),
+        (n) => ({q: `Garis y = -3x + ${n} digeser (-1, 3). Hasilnya...`, a:`y = -3x + ${n}`, w:[`y = -3x + ${n+6}`,`y = -3x + ${n-6}`,`y = 3x + ${n}`,`y = -3x + ${n+2}`], p: `x->(x+1), fungsi + 3. y = -3(x+1) + ${n} + 3 = -3x - 3 + ${n} + 3.`}),
+        (n) => ({q: `Ketinggian air banjir h(t) = ${n}t + 10. Jika hujan lebat mendadak menambah debit air awal setinggi 5 cm...`, a:`h(t) = ${n}t + 15`, w:[`h(t) = ${n}t + 5`,`h(t) = ${n+5}t + 10`,`h(t) = ${n}t - 5`,`h(t) = 5t + ${n}`], p: `Tinggi awal naik 5cm berarti translasi vertikal +5.`}),
+        (n) => ({q: `y = ${n}x digeser kanan sejauh 1, lalu atas sejauh ${n}. Fungsi menjadi...`, a:`y = ${n}x`, w:[`y = ${n}x + ${n}`,`y = ${n}x - ${n}`,`y = ${n}x + 2${n}`,`y = -${n}x`], p: `Kanan 1 -> y = ${n}(x-1) = ${n}x - ${n}. Atas ${n} -> y = ${n}x - ${n} + ${n} = ${n}x.`})
+      ],
+      Kuadrat: [
+        (n) => ({q: `Parabola y = x² ditranslasikan oleh T(${n}, 0). Titik puncaknya berada di...`, a:`(${n}, 0)`, w:[`(0, ${n})`,`(-${n}, 0)`,`(0, -${n})`,`(${n}, ${n})`], p:`Translasi x² sejauh (${n},0) mengubah puncak (0,0) menjadi (${n},0).`}),
+        (n) => ({q: `Fungsi f(x) = x² - 2x + ${n} digeser ke atas sejauh 3 satuan. Fungsinya menjadi...`, a:`y = x² - 2x + ${n+3}`, w:[`y = x² - 2x + ${n-3}`,`y = x² - 2x + ${n}`,`y = (x-3)² - 2x + ${n}`,`y = x² + 2x + ${n+3}`], p:`Translasi ke atas tinggal menambah angka 3 di akhir fungsi.`}),
+        (n) => ({q: `Lintasan roket h(t) = -t² + ${n*2}t. Jika roket diluncurkan 1 detik lebih lambat, fungsinya menjadi...`, a:`h(t) = -(t-1)² + ${n*2}(t-1)`, w:[`h(t) = -t² + ${n*2}t - 1`,`h(t) = -(t+1)² + ${n*2}(t+1)`,`h(t) = -t² + ${n*2}t + 1`,`h(t) = (t-1)² - ${n*2}(t-1)`], p:`Diluncurkan lambat = geser kanan (sumbu waktu positif), t diganti (t-1).`}),
+        (n) => ({q: `y = (x - ${n})² digeser oleh T(-${n}, 4). Hasilnya adalah...`, a:`y = x² + 4`, w:[`y = x² - 4`,`y = (x - 2${n})² + 4`,`y = (x + ${n})² + 4`,`y = x² + ${n}`], p:`x diganti (x + ${n}), sehingga (x + ${n} - ${n})² = x². Kemudian fungsi ditambah 4.`}),
+        (n) => ({q: `Laba perusahaan L(x) = -x² + ${n*10}x. Jika pajak tetap dikenakan sebesar 50, fungsi laba bersih menjadi...`, a:`L(x) = -x² + ${n*10}x - 50`, w:[`L(x) = -(x-50)² + ${n*10}(x-50)`,`L(x) = -x² + ${n*10}x + 50`,`L(x) = -(x+50)² + ${n*10}x`,`L(x) = x² - ${n*10}x - 50`], p:`Pajak tetap mengurangi laba total, artinya translasi ke bawah (vertikal) -50.`}),
+        (n) => ({q: `y = x² + ${n} digeser ke kiri 2 satuan. Persamaannya...`, a:`y = (x+2)² + ${n}`, w:[`y = (x-2)² + ${n}`,`y = x² + ${n+2}`,`y = x² + ${n-2}`,`y = (x+2)² - ${n}`], p:`Geser kiri artinya x diganti (x+2).`}),
+        (n) => ({q: `Titik puncak grafik y = x² adalah (0,0). Setelah T(3, ${n}), puncaknya adalah...`, a:`(3, ${n})`, w:[`(-3, ${n})`,`(3, -${n})`,`(${n}, 3)`,`(-3, -${n})`], p:`Puncak asli (0,0) ditambah (3, ${n}) menjadi (3, ${n}).`}),
+        (n) => ({q: `Grafik h(t) = -5t² + 20t merepresentasikan lemparan bola. Jika dilempar dari atap setinggi ${n} meter...`, a:`h(t) = -5t² + 20t + ${n}`, w:[`h(t) = -5(t-${n})² + 20(t-${n})`,`h(t) = -5t² + 20t - ${n}`,`h(t) = -5(t+${n})² + 20(t+${n})`,`h(t) = 5t² - 20t + ${n}`], p:`Ketinggian awal bertambah = translasi vertikal fungsi positif.`}),
+        (n) => ({q: `Persamaan y = x² - ${n} ditranslasi T(1, -1). Hasilnya y = ax² + bx + c. Nilai c adalah...`, a:`-${n} - 1`, w:[`-${n}`,`1 - ${n}`,`${n} + 1`,`0`], p:`y = (x-1)² - ${n} - 1 = x² - 2x + 1 - ${n} - 1. Maka c = -${n} - 1.`}),
+        (n) => ({q: `Persamaan y = x² ditranslasi (0, ${n}). Grafik tersebut akan memotong sumbu y di titik...`, a:`(0, ${n})`, w:[`(${n}, 0)`,`(0, -${n})`,`(-${n}, 0)`,`Tidak memotong sumbu y`], p:`x=0 maka y=${n}. Titik (0, ${n}).`}),
+        (n) => ({q: `Bentuk y = 2(x-${n})² + 3 adalah hasil translasi T(${n}, 3) dari fungsi...`, a:`y = 2x²`, w:[`y = x²`,`y = 2x² + 3`,`y = (x-${n})²`,`y = 2(x+${n})²`], p:`Bentuk dasar y = ax² yang digeser (h,k) adalah a(x-h)² + k. Maka fungsi aslinya y=2x².`}),
+        (n) => ({q: `Jika y = -x² digeser ke kanan ${n} satuan...`, a:`y = -(x-${n})²`, w:[`y = -(x+${n})²`,`y = -x² - ${n}`,`y = -x² + ${n}`,`y = (x-${n})²`], p:`Geser kanan = (x-${n}). Karena min di luar, menjadi -(x-${n})².`}),
+        (n) => ({q: `Sebuah parabola terbuka ke atas bergeser sejauh T(0, -${n}). Grafik tersebut...`, a:`Bisa memotong sumbu X di 2 titik`, w:[`Tidak mungkin memotong sumbu X`,`Hanya menyinggung sumbu X`,`Menjadi terbuka ke bawah`,`Titik puncaknya di kuadran I`], p:`Parabola y=x² (puncak (0,0)) digeser ke bawah menjadi y=x²-${n}, sehingga ia menembus sumbu X di x = ±√${n}.`}),
+        (n) => ({q: `Fungsi h(t) = -t² + 10t merepresentasikan grafik air mancur. Jika pipanya ditinggikan ${n}m, persamaan menjadi...`, a:`h(t) = -t² + 10t + ${n}`, w:[`h(t) = -t² + 10t - ${n}`,`h(t) = -(t-${n})² + 10(t-${n})`,`h(t) = -(t+${n})² + 10(t+${n})`,`h(t) = -t² + ${n}t + 10`], p:`Pipa lebih tinggi = translasi vertikal (+).`}),
+        (n) => ({q: `y = x² - 2x digeser T(${n}, ${n}). Hasil akhirnya berbentuk...`, a:`y = (x-${n})² - 2(x-${n}) + ${n}`, w:[`y = (x+${n})² - 2(x+${n}) + ${n}`,`y = (x-${n})² - 2x + ${n}`,`y = x² - 2x + ${n}`,`y = (x-${n})² - 2(x-${n}) - ${n}`], p:`Substitusi x dengan (x-${n}) dan tambah keseluruhan dengan ${n}.`})
+      ],
+      Eksponen: [
+        (n) => ({q: `Fungsi f(x) = 2ˣ ditranslasikan ke atas ${n} satuan. Hasilnya...`, a:`y = 2ˣ + ${n}`, w:[`y = 2⁽ˣ⁺ⁿ⁾`,`y = 2⁽ˣ⁻ⁿ⁾`,`y = 2ˣ - ${n}`,`y = (2+${n})ˣ`], p:`Translasi ke atas menambah fungsi dengan konstanta. y = 2ˣ + ${n}.`}),
+        (n) => ({q: `y = 3ˣ digeser ke kanan ${n} satuan. Persamaannya menjadi...`, a:`y = 3⁽ˣ⁻ⁿ⁾`, w:[`y = 3⁽ˣ⁺ⁿ⁾`,`y = 3ˣ + ${n}`,`y = 3ˣ - ${n}`,`y = 3⁽ⁿ⁻ˣ⁾`], p:`Translasi horizontal ke kanan mengubah x menjadi (x - ${n}).`}),
+        (n) => ({q: `Pertumbuhan populasi P(t) = ${n*10} · 2ᵗ. Jika data diamati 2 jam lebih lambat, persamaannya...`, a:`P(t) = ${n*10} · 2⁽ᵗ⁻²⁾`, w:[`P(t) = ${n*10} · 2⁽ᵗ⁺²⁾`,`P(t) = ${n*10} · 2ᵗ - 2`,`P(t) = ${n*10} · 2ᵗ + 2`,`P(t) = (${n*10}-2) · 2ᵗ`], p:`2 jam lebih lambat = pergeseran waktu ke kanan sejauh 2 (waktu tertunda). P(t-2).`}),
+        (n) => ({q: `Suhu pendingin mesin T(t) = 100 · (1/2)ᵗ + 20. Jika suhu lingkungan naik ${n}°C, asimtot datar kurvanya menjadi...`, a:`y = 20 + ${n}`, w:[`y = 20 - ${n}`,`y = 100 + ${n}`,`y = 20`,`y = 120`], p:`Asimtot asli y=20. Naik = translasi vertikal, jadi y = 20 + ${n}.`}),
+        (n) => ({q: `Fungsi eksponen y = 5ˣ + ${n} ditranslasi T(0, -${n}). Hasilnya adalah grafik yang...`, a:`Memiliki asimtot y = 0`, w:[`Memiliki asimtot y = ${n}`,`Melalui titik (0, 0)`,`Memiliki asimtot x = 0`,`Tidak memiliki asimtot`], p:`y = 5ˣ + ${n} - ${n} = 5ˣ. Asimtot datar grafik aˣ adalah y=0.`}),
+        (n) => ({q: `Grafik y = 2ˣ memotong sumbu y di (0,1). Setelah ditranslasi (0, ${n}), memotong sumbu y di...`, a:`(0, ${n+1})`, w:[`(0, ${n})`,`(1, ${n})`,`(${n}, 1)`,`(0, 1)`], p:`Asalnya y=1, ditambah ${n} menjadi y=${n+1}.`}),
+        (n) => ({q: `y = 4⁽ˣ⁺¹⁾ ditranslasi ke kanan 1 satuan. Hasilnya...`, a:`y = 4ˣ`, w:[`y = 4⁽ˣ⁺²⁾`,`y = 4⁽ˣ⁻¹⁾`,`y = 4ˣ + 1`,`y = 4ˣ - 1`], p:`Kanan 1 -> (x-1). y = 4⁽⁽ˣ⁻¹⁾⁺¹⁾ = 4ˣ.`}),
+        (n) => ({q: `Tabungan bunga majemuk M(t) = ${n} (1,1)ᵗ. Jika mulai menabung 3 tahun lalu (waktu lebih awal)...`, a:`M(t) = ${n} (1,1)⁽ᵗ⁺³⁾`, w:[`M(t) = ${n} (1,1)⁽ᵗ⁻³⁾`,`M(t) = ${n} (1,1)ᵗ + 3`,`M(t) = ${n} (1,1)ᵗ - 3`,`M(t) = (${n}+3) (1,1)ᵗ`], p:`Mulai lebih awal = waktu digeser ke kiri (t+3).`}),
+        (n) => ({q: `y = 10ˣ digeser T(-${n}, ${n}). Fungsi bayangannya...`, a:`y = 10⁽ˣ⁺ⁿ⁾ + ${n}`, w:[`y = 10⁽ˣ⁻ⁿ⁾ + ${n}`,`y = 10⁽ˣ⁺ⁿ⁾ - ${n}`,`y = 10⁽ˣ⁻ⁿ⁾ - ${n}`,`y = 10ˣ + 2${n}`], p:`T(-a, b) -> y = a^(x - (-a)) + b = a^(x+a) + b.`}),
+        (n) => ({q: `Peluruhan radioaktif R(t) = 100(0.5)ᵗ. Setelah wadah dipindah ke suhu lebih panas, laju diamati seolah tergeser 1 hari mundur. Bentuknya...`, a:`R(t) = 100(0.5)⁽ᵗ⁺¹⁾`, w:[`R(t) = 100(0.5)⁽ᵗ⁻¹⁾`,`R(t) = 100(0.5)ᵗ + 1`,`R(t) = 100(0.5)ᵗ - 1`,`R(t) = 100(0.5)⁽ᵗ⁺²⁾`], p:`Mundur = ke kiri, t -> t+1.`}),
+        (n) => ({q: `y = 2⁽ˣ⁻²⁾ + 5 memotong sumbu Y di titik...`, a:`(0, 5.25)`, w:[`(0, 5)`,`(0, 6)`,`(0, 9)`,`(0, 4.75)`], p:`Masukkan x=0. y = 2⁻² + 5 = 1/4 + 5 = 5.25.`}),
+        (n) => ({q: `Grafik fungsi f(x) = ${n}ˣ ditranslasi T(1, 0) menghasilkan g(x). Hubungan f dan g adalah...`, a:`g(x) = (1/${n}) f(x)`, w:[`g(x) = ${n} f(x)`,`g(x) = f(x) + 1`,`g(x) = f(x) - 1`,`g(x) = f(x) / 2`], p:`g(x) = ${n}⁽ˣ⁻¹⁾ = ${n}ˣ · ${n}⁻¹ = (1/${n}) f(x).`}),
+        (n) => ({q: `Fungsi y = eˣ + ${n} ditranslasikan T(0, -${n}). Grafik tersebut melewati titik...`, a:`(0, 1)`, w:[`(0, ${n})`,`(1, 0)`,`(0, e)`,`(e, 1)`], p:`y = eˣ + ${n} - ${n} = eˣ. Saat x=0, y=e⁰=1. Melewati (0,1).`}),
+        (n) => ({q: `Bentuk kurva penyebaran virus V(d) = ${n} · 3ᵈ. Jika lockdown menurunkan drastis jumlah akhir harian konstan 50 orang...`, a:`V(d) = ${n} · 3ᵈ - 50`, w:[`V(d) = ${n} · 3⁽ᵈ⁻⁵⁰⁾`,`V(d) = (${n}-50) · 3ᵈ`,`V(d) = ${n} · 3⁽ᵈ⁺⁵⁰⁾`,`V(d) = ${n} · 3ᵈ + 50`], p:`Menurunkan hasil akhir konstan = translasi vertikal ke bawah (-50).`}),
+        (n) => ({q: `Jika y = aˣ digeser sejauh (p, q), posisi asimtot datar grafiknya bergantung pada...`, a:`Nilai q (Translasi vertikal)`, w:[`Nilai p (Translasi horizontal)`,`Basis a`,`Tanda p dan q`,`Tidak akan berubah`], p:`Asimtot fungsi eksponen y=aˣ adalah y=0. Digeser (p,q) asimtotnya menjadi y=q.`})
+      ]
+    };
+
+    function buatSoal(levelParam, materiParam) {
+      let tipe = materiParam;
+      if (materiParam === 'Campur') {
+        const pool = ['Linear', 'Kuadrat', 'Eksponen'];
+        tipe = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      const bank = BankSoal[tipe];
+      const template = bank[Math.floor(Math.random() * bank.length)];
+      const n = Math.floor(Math.random() * 9) + 1;
+      const generate = template(n);
+
+      return {
+        pertanyaan: generate.q,
+        jawabanBenar: generate.a,
+        pilihanSalah: generate.w,
+        pembahasan: generate.p,
+        tipe: `Transformasi Fungsi ${tipe}`
+      };
+    }
+
+    const DURASI_TIMER = 20;
+    const CAR_COLORS = ['red', 'blue', 'green', 'yellow'];
+    
+    let timerInterval = null;
+    let state = {
+      jumlahPemain: 1,
+      players: [],
+      currentPlayerIndex: 0,
+      originalPlayerIndex: 0, 
+      isRebutan: false, 
+      activePlayersCount: 1, 
+      currentRank: 1,
+      soalAktif: null,
+      waktu: DURASI_TIMER,
+      attemptsOnCurrent: 0,
+      nomorSoal: 1,
+      levelKesulitan: 'Pemula',
+      targetBenar: 5,
+      materi: 'Campur',
+      reviewLog: [] 
+    };
+
+    function setMode(num, btnElement) {
+      playClick();
+      $$('.btn-mode').forEach(btn => btn.classList.remove('active'));
+      btnElement.classList.add('active');
+      state.jumlahPemain = num;
+      const container = $('#player-inputs');
+      container.innerHTML = '';
+      for (let i = 0; i < num; i++) {
+        container.innerHTML += `<input type="text" class="input-game nama-pemain" value="Pemain ${i+1}" placeholder="Nama Pemain ${i+1}">`;
+      }
+    }
+
+    function mulaiGame() {
+      playClick();
+      const inputs = $$('.nama-pemain');
+      
+      state.levelKesulitan = $('#level-diff-select').value;
+      state.materi = $('#level-select').value;
+      
+      if (state.levelKesulitan === 'Pemula') state.targetBenar = 5;
+      else if (state.levelKesulitan === 'Mahir') state.targetBenar = 7;
+      else if (state.levelKesulitan === 'Pro') state.targetBenar = 10;
+      else if (state.levelKesulitan === 'Jagoan') state.targetBenar = 12;
+
+      const langkahPersen = 100 / state.targetBenar;
+
+      state.players = [];
+      inputs.forEach((inp, idx) => {
+        state.players.push({
+          name: inp.value.trim() || `Pemain ${idx+1}`, 
+          color: CAR_COLORS[idx], 
+          posisi: 0, 
+          rank: null,
+          step: langkahPersen
+        });
+      });
+      
+      state.currentPlayerIndex = 0;
+      state.originalPlayerIndex = 0;
+      state.isRebutan = false;
+      state.activePlayersCount = state.jumlahPemain;
+      state.currentRank = 1;
+      state.nomorSoal = 1;
+      state.reviewLog = [];
+
+      const arena = $('#arena-balap');
+      arena.innerHTML = '';
+      state.players.forEach((p, idx) => {
+        arena.innerHTML += `
+          <div class="jalur" data-lane="JALUR ${idx + 1}">
+            <div class="mobil car-${p.color}" id="mobil-p${idx}" style="left: 0%;"><div class="nama-tag">${escapeHTML(p.name)}</div></div>
+          </div>
+        `;
+      });
+      arena.innerHTML += `<div class="garis-finish"></div>`;
+      $('#game-log').innerHTML = '';
+      catatLog(`Balapan Level ${state.levelKesulitan} Dimulai! (Target: ${state.targetBenar} Soal)`);
+      $('#mode-label').innerText = state.jumlahPemain > 1 ? `${state.jumlahPemain} Pemain` : 'Latihan';
+      
+      gantiScreen('game-screen');
+      muatSoal();
+    }
+
+    function getNextActivePlayer(startIndex) {
+      let nextIndex = (startIndex + 1) % state.jumlahPemain;
+      while (state.players[nextIndex].rank !== null) {
+        nextIndex = (nextIndex + 1) % state.jumlahPemain;
+      }
+      return nextIndex;
+    }
+
+    function updateHUD() {
+      $('#current-player-label').innerText = state.players[state.currentPlayerIndex].name;
+      $('#question-level').innerText = state.soalAktif ? state.soalAktif.tipe : state.levelKesulitan;
+      $('#question-number').innerText = `Soal ke-${state.nomorSoal}`;
+      
+      $('#rebutan-badge').style.display = state.isRebutan ? 'inline' : 'none';
+
+      const box = $('#giliran-box');
+      box.classList.remove('giliran-aktif');
+      void box.offsetWidth;
+      box.classList.add('giliran-aktif');
+    }
+
+    function muatSoal() {
+      clearScheduledActions();
+      hentikanTimer();
+      state.attemptsOnCurrent = 0;
+      const soal = buatSoal(state.levelKesulitan, state.materi);
+      state.soalAktif = soal;
+
+      updateHUD(); 
+      $('#teks-soal').innerHTML = soal.pertanyaan;
+      
+      const opsi = acakArray([soal.jawabanBenar, ...soal.pilihanSalah]);
+      const container = $('#answer-options');
+      container.innerHTML = '';
+      
+      opsi.forEach(teks => {
+        const isBenar = (teks === soal.jawabanBenar);
+        const btn = document.createElement('button');
+        btn.className = 'btn-answer';
+        btn.innerHTML = `<span class="math-formula">${teks}</span>`;
+        btn.onclick = () => cekJawaban(btn, isBenar);
+        container.appendChild(btn);
+      });
+      mulaiTimer();
+    }
+
+    function mulaiTimer() {
+      state.waktu = DURASI_TIMER;
+      updateDisplayTimer();
+      timerInterval = setInterval(() => {
+        state.waktu--;
+        updateDisplayTimer();
+        if(state.waktu <= 5 && state.waktu > 0) playSound('tick');
+        if (state.waktu <= 0) { hentikanTimer(); waktuHabis(); }
+      }, 1000);
+    }
+
+    function hentikanTimer() { if(timerInterval) clearInterval(timerInterval); }
+
+    function updateDisplayTimer() {
+      $('#timer-display').innerText = state.waktu;
+      const progress = $('#timer-progress');
+      const offset = 213 - (213 * (state.waktu / DURASI_TIMER));
+      progress.style.strokeDashoffset = offset;
+      if(state.waktu <= 5) {
+        progress.style.stroke = 'var(--red)';
+        $('#timer-display').style.color = 'var(--red)';
+      } else {
+        progress.style.stroke = 'var(--cyan)';
+        $('#timer-display').style.color = 'var(--yellow)';
+      }
+    }
+
+    function cekJawaban(btnElement, isCorrect) {
+      if(btnElement.disabled) return;
+      hentikanTimer();
+      $$('.btn-answer').forEach(b => b.disabled = true);
+      const p = state.players[state.currentPlayerIndex];
+
+      if (isCorrect) {
+        playSound('correct');
+        btnElement.classList.add('correct');
+        catatLog(`${p.name} menjawab BENAR!`);
+        
+        p.posisi = Math.min(100, p.posisi + p.step);
+        const mobil = $(`#mobil-p${state.currentPlayerIndex}`);
+        mobil.classList.add('nitro');
+        mobil.style.left = p.posisi + '%';
+        schedule(() => { mobil.classList.remove('nitro'); }, 500);
+
+        if (p.posisi >= 99.9 && p.rank === null) {
+           p.rank = state.currentRank++;
+           state.activePlayersCount--;
+           catatLog(`🏁 ${p.name} Masuk Finish (Juara ${p.rank})!`);
+        }
+
+        if (state.jumlahPemain > 1 && state.activePlayersCount <= 1) {
+           let lastPlayer = state.players.find(pl => pl.rank === null);
+           if (lastPlayer) lastPlayer.rank = state.currentRank;
+           schedule(selesaiBalapan, 1200);
+           return;
+        } else if (state.jumlahPemain === 1 && state.activePlayersCount === 0) {
+           schedule(selesaiBalapan, 1200);
+           return;
+        }
+
+        schedule(() => {
+          state.nomorSoal++;
+          if (state.isRebutan && p.rank === null) {
+             catatLog(`${p.name} mendapat BONUS Giliran!`);
+             state.originalPlayerIndex = state.currentPlayerIndex; 
+          } else {
+             state.currentPlayerIndex = getNextActivePlayer(state.originalPlayerIndex);
+             state.originalPlayerIndex = state.currentPlayerIndex;
+          }
+          state.isRebutan = false;
+          muatSoal();
+        }, 1300);
+
+      } else {
+        playSound('wrong');
+        btnElement.classList.add('wrong');
+        screenShake(true);
+        state.attemptsOnCurrent++;
+        catatLog(`${p.name} menjawab salah.`);
+
+        schedule(() => {
+          if (state.jumlahPemain > 1 && state.attemptsOnCurrent < state.activePlayersCount) {
+             state.isRebutan = true;
+             state.currentPlayerIndex = getNextActivePlayer(state.currentPlayerIndex);
+             updateHUD();
+             catatLog(`Soal dilempar ke ${state.players[state.currentPlayerIndex].name}!`);
+             
+             $$('.btn-answer').forEach(b => { if (!b.classList.contains('wrong')) b.disabled = false; });
+             mulaiTimer();
+          } else {
+             if (state.jumlahPemain > 1) {
+                catatLog(`Semua pemain gagal. Memunculkan kunci jawaban.`);
+                state.reviewLog.push(state.soalAktif); 
+                tampilPembahasanModal();
+             } else {
+                catatLog(`Lanjut ke soal berikutnya.`);
+                state.reviewLog.push(state.soalAktif); 
+                state.nomorSoal++;
+                muatSoal();
+             }
+          }
+        }, 1000);
+      }
+    }
+
+    function waktuHabis() {
+      playSound('wrong');
+      screenShake(true);
+      catatLog(`Waktu ${state.players[state.currentPlayerIndex].name} habis!`);
+      const fakeBtn = document.createElement('button');
+      cekJawaban(fakeBtn, false); 
+    }
+
+    function tampilPembahasanModal() {
+      const konten = $('#feedback-content');
+      konten.innerHTML = `<p style="color: var(--yellow); margin-bottom: 10px;">Jawaban Benar: <br><b class="math-formula">${state.soalAktif.jawabanBenar}</b></p><p>${state.soalAktif.pembahasan}</p>`;
+      $('#modal-feedback').classList.add('show');
+    }
+
+    function tutupModalFeedback() {
+      tutupModal('modal-feedback');
+      state.nomorSoal++;
+      state.isRebutan = false; 
+      state.currentPlayerIndex = getNextActivePlayer(state.originalPlayerIndex);
+      state.originalPlayerIndex = state.currentPlayerIndex;
+      muatSoal();
+    }
+
+    function selesaiBalapan() {
+      clearScheduledActions();
+      hentikanTimer();
+      playSound('finish');
+      schedule(() => playSound('cheer'), 400);
+
+      const podium = $('#podium-content');
+      podium.innerHTML = '';
+      
+      const sorted = [...state.players].sort((a,b) => {
+         if (a.rank && b.rank) return a.rank - b.rank;
+         if (a.rank) return -1;
+         if (b.rank) return 1;
+         return b.posisi - a.posisi;
+      });
+      
+      sorted.forEach((p, idx) => {
+        let medali = (p.rank === 1) ? '🏆' : ((p.rank === 2) ? '🥈' : ((p.rank === 3) ? '🥉' : '🏁'));
+        let isChampion = (p.rank === 1) ? 'champion' : '';
+        podium.innerHTML += `
+          <div class="podium-row ${isChampion}">
+            <span>${medali}</span>
+            <span>${escapeHTML(p.name)}</span>
+            <span>${Math.round(p.posisi)}%</span>
+          </div>
+        `;
+      });
+      schedule(() => { bukaModal('modal-podium'); }, 1000);
+    }
+
+    function tampilEvaluasi() {
+      playClick();
+      tutupModal('modal-podium');
+      gantiScreen('review-screen');
+      const container = $('#review-list');
+      container.innerHTML = '';
+
+      if (state.reviewLog.length === 0) {
+        container.innerHTML = '<div class="review-item"><p style="text-align:center; color:var(--lime); font-weight:bold;">Luar biasa! Tidak ada soal yang terlewat atau dijawab salah oleh semua orang.</p></div>';
+      } else {
+        state.reviewLog.forEach((item, i) => {
+          container.innerHTML += `
+            <div class="review-item">
+              <h3 style="color:var(--pink); margin-bottom:4px; border-bottom:none; font-size:16px;">Evaluasi ${i+1} (${item.tipe})</h3>
+              <p style="font-weight:bold; font-size:16px;">${item.pertanyaan}</p>
+              <p style="color: var(--yellow); margin: 8px 0;">Jawaban Benar: <b class="math-formula">${item.jawabanBenar}</b></p>
+              <p style="color: var(--muted); font-size: 14px;"><b>Pembahasan:</b> ${item.pembahasan}</p>
+            </div>
+          `;
+        });
+      }
+    }
+  </script>
+</body>
+</html>
